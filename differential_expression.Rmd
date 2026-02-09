@@ -1,0 +1,176 @@
+---
+title: "Differential Expression Analysis"
+author: "Annie Stevenson"
+date: "Last update: `r format(Sys.time(), '%d %B, %Y')`" 
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 4
+    fig_caption: yes
+    code_folding: hide
+    number_sections: true
+  pdf_document:
+    toc: true
+vignette: >
+    %\VignetteIndexEntry{Text}
+    %\usepackage[utf8]{inputenc}
+    %\VignetteEngine{knitr::rmarkdown}
+fontsize: 15pt
+editor_options: 
+  chunk_output_type: console
+---
+
+<style>
+pre code, pre, code {
+  white-space: pre !important;
+  overflow-x: auto !important;
+  word-break: keep-all !important;
+  word-wrap: initial !important;
+}
+body {
+text-align: justify}
+</style>
+
+---
+# Define working directory 
+```{r, eval=TRUE, echo=TRUE, message=FALSE, warning=FALSE, class.source = "fold-show", fig.height=5, fig.width=12, results='show', cache=FALSE}
+#### USER INPUT HERE, SET UP WORKING DIRECTORY ####
+# set up working directory
+knitr::opts_chunk$set(echo = TRUE)
+homedir <- "/Users/annie/rnaseq-nextflow/results" 
+setwd(homedir)
+
+```
+
+# Read in and merge count data from pipeline
+```{r, eval=TRUE, echo=TRUE, message=FALSE, warning=FALSE, class.source = "fold-show", fig.height=5, fig.width=12, results='show', cache=FALSE}
+library(DESeq2)
+library(readr)
+library(dplyr)
+library(purrr)
+
+#### USER INPUT HERE ####
+# names of your samples you want to process and their respective conditions go in these vectors
+samples <- c("C1", "C2", "C3", "C4", "H1", "H2", "H3", "H4")
+sample_condition <- c(
+    "control","control","control","control",
+    "hypothyroidism","hypothyroidism","hypothyroidism","hypothyroidism"
+  )
+#### END OF USER INPUT #####
+
+# function to make the count matrix from "counts" directory
+make_count_matrix <- function(samples, count_dir = file.path(homedir, "counts")) {
+
+  #read in and clean each file, will output a list of dataframes
+  counts_list <- lapply(samples, function(s) {
+    
+    # build the filename
+    file <- file.path(count_dir, paste0(s, "_counts.txt"))
+
+    # read the file, ignore header lines starting with "#"
+    read_tsv(file, comment = "#", show_col_types = FALSE) %>%
+      
+      # keeps the gene identifier column (Geneid, we'll use this for merging)
+      # access the counts in the last column, rename the count column to the sample name 
+      select(Geneid, !!s := last_col())
+  })
+
+  # merge the list of datframes together by Geneid (only genes present in all samples are kept)
+  counts_clean <- reduce(counts_list, inner_join, by = "Geneid")
+
+  # convert to a matrix
+  count_mat <- as.matrix(counts_clean[, -1])
+  
+  #add row and column names
+  rownames(count_mat) <- counts_clean$Geneid
+  colnames(count_mat) <- samples
+
+  # return the final count matrix
+  return(count_mat)
+}
+
+# call make_count_matrix_function on vector of sample names
+count_mat <- make_count_matrix(samples)
+
+```
+
+# Create DeSEQ2 objects and run DE analysis
+```{r, eval=TRUE, echo=TRUE, message=FALSE, warning=FALSE, class.source = "fold-show", fig.height=5, fig.width=12, results='show', cache=FALSE}
+library(tibble)
+
+# create sample metadata (pipeline)
+colData <- data.frame(
+  row.names = samples,
+  condition = factor(sample_condition)
+)
+
+
+# create DESeq2 object dataset for pipeline
+dds <- DESeqDataSetFromMatrix(
+  countData = count_mat,
+  colData = colData,
+  design = ~ condition
+)
+
+
+# filter out genes with counts less than 10 pipeline
+dds <- dds[rowSums(counts(dds)) >= 10]
+
+# run DESeq analysis pipeline
+dds <- DESeq(dds)
+
+# extract results pipeline
+results <- results(dds, contrast = c("condition", "control", "hypothyroidism"))
+
+# remove NA values pipeline
+res_df <- as.data.frame(results) %>%
+  rownames_to_column("gene") %>%
+  filter(!is.na(padj))
+
+```
+
+# Volcano Plot
+```{r, eval=TRUE, echo=TRUE, message=FALSE, warning=FALSE, class.source = "fold-show", fig.height=5, fig.width=12, results='show', cache=FALSE}
+library(ggplot2)
+
+# create significance category for plotting
+res_df2<- res_df %>%
+  mutate(
+    sig = case_when(
+      padj < 0.05 & log2FoldChange > 1  ~ "Up",
+      padj < 0.05 & log2FoldChange < -1 ~ "Down",
+      TRUE ~ "Not significant"
+    )
+  )
+
+# make volcano plot using ggplot and res_df2
+ggplot(res_df2, aes(x = log2FoldChange, y = -log10(padj), color = sig)) +
+  geom_point(alpha = 0.6, size = 1.2) +
+  scale_color_manual(values = c(
+    "Up" = "firebrick",
+    "Down" = "blue",
+    "Not significant" = "grey70"
+  )) +
+  # add in logfc cutoff lines
+  geom_vline(xintercept = c(-1, 1), linetype = "dashed", color = "gray50") +
+  # add in padj value cutoff line
+  geom_hline(yintercept = -log10(0.05), linetype = "dashed", color = "gray50") +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Volcano Plot: Control vs Hypothyroidism",
+    x = "log2 Fold Change",
+    y = "-log10(adjusted p-value)",
+    color = ""
+  )
+
+```
+
+# List any significant DEGs
+```{r, eval=TRUE, echo=TRUE, message=FALSE, warning=FALSE, class.source = "fold-show", fig.height=5, fig.width=12, results='show', cache=FALSE}
+res_df2 %>%
+  filter(padj < 0.05) %>%
+  arrange(desc(abs(log2FoldChange))) %>%
+  head()
+```
+

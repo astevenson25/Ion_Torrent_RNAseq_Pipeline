@@ -1,0 +1,24 @@
+# Define two separate sections for the FastQC module
+module_order:
+  # multiqc_config.yaml
+
+# Define two separate sections for the FastQC module
+module_order:
+  - fastqc:
+      name: "FastQC (Trimmed Reads)"
+      anchor: "fastqc_trimmed"
+      # Filter explicitly for the trimmed filenames in the root of the work directory
+      path_filters:
+        - "*_trimmed_fastqc.zip"
+      # You might also need to explicitly exclude the raw files if they match the generic pattern
+        - "!*_fastqc.zip"
+
+  - fastqc:
+      name: "FastQC (Raw Reads)"
+      anchor: "fastqc_raw"
+      # Filter explicitly for the raw filenames in the root of the work directory
+      path_filters:
+        - "*_raw_fastqc.zip"
+      # Exclude the trimmed files from this section
+        - "!*_trimmed_fastqc.zip"
+        
