@@ -1,0 +1,28 @@
+# ------------------------
+# Nextflow temporary files
+# ------------------------
+work/
+.nextflow*
+
+# ------------------------
+# Raw or large data
+# ------------------------
+*.fastq
+*.fq
+*.bam
+*.sam
+*.gtf.gz
+*.zip
+data/
+
+# ------------------------
+# Auto-generated results 
+# ------------------------
+results/
+*.html      
+
+# ------------------------
+# System files
+# ------------------------
+.DS_Store
+Thumbs.db
